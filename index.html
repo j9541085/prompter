@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content">
 <meta name="theme-color" content="#0d0d0d">
 <title>설교 텔레프롬프터</title>
 <link rel="manifest" href="manifest.webmanifest">
@@ -76,8 +76,17 @@
   body:not(.mode-setup) .setup-only { display: none !important; }
 
   /* ── 입력 화면 ── */
-  #setup-screen { padding: calc(var(--bar-h) + 16px) 20px 40px; max-width: 1100px; margin: 0 auto; }
-  #setup-screen h2 { color: #90caf9; margin-bottom: 12px; font-size: 20px; }
+  /* 편집 화면은 보이는 화면(키보드 위) 높이에 딱 맞춤:
+     도구 모음은 항상 편집창 위에 보이고, 대본은 편집창 안에서만 스크롤됨 */
+  #setup-screen {
+    position: fixed; left: 0; right: 0;
+    top: var(--vv-top, 0px);
+    height: var(--vv-h, 100vh);
+    display: flex; flex-direction: column;
+    padding: calc(var(--bar-h) + 10px) max(14px, calc((100% - 1100px) / 2)) 10px;
+  }
+  body.mode-setup #control-bar { top: var(--vv-top, 0px); }
+  #setup-screen > * { flex: none; }
 
   /* 서식 도구 모음 */
   #toolbar {
@@ -87,6 +96,12 @@
     padding: 8px 10px;
   }
   .tb-group { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+  /* 태블릿·휴대폰: 도구 모음을 한 줄로 두고 옆으로 밀어서 사용 (키보드가 떠도 편집창이 넉넉하게) */
+  @media (max-width: 1099px), (pointer: coarse) {
+    #toolbar { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; }
+    #toolbar .tb-group { flex: none; flex-wrap: nowrap; }
+  }
+  #toolbar .kb-btn { font-size: 13px; white-space: nowrap; }
   .tb-label { color: #888; font-size: 12px; margin-right: 2px; }
   #toolbar button {
     min-width: 34px; height: 34px; padding: 0 9px;
@@ -101,9 +116,10 @@
   #toolbar .sw-none { border-style: dashed; color: #999; }
   #toolbar .size-btn { font-size: 13px; }
 
+  #setup-screen > #editor { flex: 1 1 auto; }
   #editor {
     position: relative;
-    min-height: 45vh; max-height: 62vh; overflow-y: auto;
+    min-height: 90px; overflow-y: auto; overscroll-behavior: contain;
     background: #222; color: #e0e0e0;
     border: 1px solid #444; border-radius: 0 0 10px 10px;
     padding: 14px 16px;
@@ -118,7 +134,7 @@
     color: #666; pointer-events: none; white-space: pre-wrap;
   }
 
-  .input-row { display: flex; gap: 10px; margin-top: 12px; flex-wrap: wrap; align-items: center; }
+  .input-row { display: flex; gap: 8px 10px; margin-top: 10px; flex-wrap: wrap; align-items: center; }
   .file-btn {
     padding: 9px 16px; background: #37474f; color: #ddd;
     border: none; border-radius: 8px; cursor: pointer; font-size: 14px;
@@ -135,7 +151,13 @@
   }
   #btn-start-sermon:hover { background: #388e3c; }
   .notice { display: none; background: #4a1c1c; color: #ffcdd2; border-radius: 8px; padding: 10px 14px; margin-bottom: 12px; font-size: 14px; line-height: 1.6; }
-  .help { margin-top: 20px; color: #999; font-size: 14px; line-height: 1.9; }
+  .help { margin-top: 8px; color: #999; font-size: 14px; line-height: 1.9; max-height: 38%; overflow-y: auto; }
+  .help summary { cursor: pointer; color: #90caf9; font-size: 13px; list-style: none; }
+  .help summary::-webkit-details-marker { display: none; }
+  .help[open] summary { margin-bottom: 4px; }
+  body.editing .help { display: none; }
+  /* 키보드로 화면이 아주 낮아졌을 때(휴대폰 등)는 아래 버튼 줄도 잠시 숨김 */
+  @media (max-height: 560px) { body.editing .input-row { display: none; } }
   .help b { color: #ccc; }
   .help kbd { background: #333; border: 1px solid #555; border-radius: 4px; padding: 0 5px; font-size: 12px; color: #ddd; font-family: inherit; }
 
@@ -228,9 +250,11 @@
 <!-- ① 입력 화면 -->
 <div id="setup-screen">
   <div id="sr-notice" class="notice"></div>
-  <h2>설교 대본 입력</h2>
 
   <div id="toolbar">
+    <div class="tb-group" id="kb-group" style="display:none">
+      <button data-act="kb" id="btn-kb" class="kb-btn" title="서식만 바꿀 때는 키보드를 숨기면 화면이 넓어집니다">⌨️ 키보드 숨기기</button>
+    </div>
     <div class="tb-group">
       <button data-act="undo" id="btn-undo" title="되돌리기 (Ctrl+Z)">↶</button>
       <button data-act="redo" id="btn-redo" title="다시 실행 (Ctrl+Y)">↷</button>
@@ -262,14 +286,16 @@
     <span id="script-info"></span>
     <button id="btn-start-sermon">설교 시작 →</button>
   </div>
-  <div class="help">
+  <details class="help">
+    <summary>❓ 사용법 보기</summary>
+    <b>키보드 숨기기</b> · 태블릿에서 글자를 선택하면 키보드가 올라와 화면이 좁아집니다. 서식만 바꿀 때는 도구 모음 맨 앞의 "⌨️ 키보드 숨기기"를 누르세요. 글자 선택·서식 바꾸기는 그대로 되고, 키보드만 뜨지 않습니다. 글을 고칠 때는 다시 "키보드 보이기"를 누르세요.<br>
     <b>서식</b> · 글자를 드래그해 선택한 뒤 글자색·형광펜·굵게·밑줄·기울임·크기를 고르세요. 같은 버튼을 다시 누르면 굵게·밑줄·기울임이 풀립니다. 설교 화면에도 그대로 보입니다.<br>
     <b>붙여넣기</b> · 워드·한글에서 붙여넣으면 굵게·밑줄·기울임만 남기고, 어두운 화면에서 안 보이는 글자색은 정리합니다.<br>
     <b>파일</b> · "파일로 저장"은 서식이 포함된 .html 파일로 저장하며, "파일 열기"로 다시 불러올 수 있습니다. 일반 .txt 파일도 열 수 있습니다.<br>
     <b>넘기기</b> · <kbd>→</kbd> <kbd>↓</kbd> <kbd>PageDown</kbd> <kbd>Space</kbd> 다음 문장 · <kbd>←</kbd> <kbd>↑</kbd> <kbd>PageUp</kbd> 이전 문장 · <kbd>Shift</kbd>와 함께 누르면 문단 단위. 블루투스 넘김 리모컨도 대부분 이 키로 작동합니다.<br>
     <b>터치</b> · 설교 화면의 문장을 누르면 그 위치로 이동합니다. 손으로 화면을 밀면 3초 동안 자동 스크롤이 멈춥니다.<br>
     <b>사용 환경</b> · 크롬(Chrome) 브라우저를 권장합니다. 음성인식은 인터넷 연결이 필요합니다. 대본과 마지막 위치는 이 기기의 브라우저에 자동 저장됩니다.
-  </div>
+  </details>
 </div>
 
 <!-- ② 설교 화면 -->
@@ -551,9 +577,75 @@ function docToEditorHtml(d) {
 let savedRange = null;
 
 function renderEditor(d) {
+  const keepScroll = editor.scrollTop;      // 서식을 바꿔도 보던 자리 그대로
   editor.innerHTML = docToEditorHtml(d);
+  editor.scrollTop = keepScroll;
   updateEmpty();
 }
+
+// ── 키보드 숨기기 (태블릿에서 서식만 바꿀 때) ──
+const isTouch = navigator.maxTouchPoints > 0 || 'ontouchstart' in window;
+const btnKb = $('btn-kb');
+let kbHidden = !!LS.get('tp.kbHidden', false);
+
+function applyKbMode(refocus) {
+  if (kbHidden) editor.setAttribute('inputmode', 'none');
+  else editor.removeAttribute('inputmode');
+  btnKb.textContent = kbHidden ? '⌨️ 키보드 보이기' : '⌨️ 키보드 숨기기';
+  btnKb.classList.toggle('on', kbHidden);
+  if (refocus && document.activeElement === editor) {
+    // 키보드 설정은 다시 포커스할 때 적용되므로, 선택 영역을 지킨 채 포커스를 다시 줌
+    const r = editorRange();
+    const keep = r ? r.cloneRange() : null;
+    const top = editor.scrollTop;
+    editor.blur();
+    setTimeout(() => {
+      editor.focus({ preventScroll: true });
+      if (keep) { const s = window.getSelection(); s.removeAllRanges(); s.addRange(keep); savedRange = keep; }
+      editor.scrollTop = top;
+    }, 60);
+  }
+}
+if (isTouch) $('kb-group').style.display = '';
+applyKbMode(false);
+
+// ── 편집 화면 높이를 '키보드 위로 보이는 영역'에 맞춤 ──
+function fitVisibleArea() {
+  const vv = window.visualViewport;
+  const h = vv ? vv.height : window.innerHeight;
+  const top = vv ? vv.offsetTop : 0;
+  const root = document.documentElement.style;
+  root.setProperty('--vv-h', Math.round(h) + 'px');
+  root.setProperty('--vv-top', Math.round(top) + 'px');
+  if (document.activeElement === editor) requestAnimationFrame(keepSelectionVisible);
+}
+
+// 키보드가 올라와 편집창이 줄어들면, 선택한 글자가 편집창 안에 보이도록 편집창만 스크롤
+function keepSelectionVisible() {
+  const r = editorRange();
+  if (!r) return;
+  let rect = r.getBoundingClientRect();
+  if (!rect.height && r.startContainer.nodeType === 1) {
+    const el = r.startContainer.childNodes[r.startOffset] || r.startContainer;
+    if (el.getBoundingClientRect) rect = el.getBoundingClientRect();
+  }
+  if (!rect.height) return;
+  const box = editor.getBoundingClientRect();
+  const margin = 24;
+  if (rect.top < box.top + margin || rect.bottom > box.bottom - margin) {
+    editor.scrollTop += (rect.top + rect.bottom) / 2 - (box.top + box.bottom) / 2;
+  }
+}
+if (window.visualViewport) {
+  visualViewport.addEventListener('resize', fitVisibleArea);
+  visualViewport.addEventListener('scroll', fitVisibleArea);
+}
+window.addEventListener('resize', fitVisibleArea);
+fitVisibleArea();
+
+// 글을 쓰는 동안에는 사용법을 숨겨 편집창을 넓게
+editor.addEventListener('focus', () => document.body.classList.add('editing'));
+editor.addEventListener('blur', () => document.body.classList.remove('editing'));
 
 function readEditor() { return parseDom(editor, false).doc; }
 
@@ -726,7 +818,8 @@ toolbar.addEventListener('click', e => {
   const b = e.target.closest('button');
   if (!b || b.disabled) return;
   const ds = b.dataset;
-  if (ds.act === 'undo') undo();
+  if (ds.act === 'kb') { kbHidden = !kbHidden; LS.set('tp.kbHidden', kbHidden); applyKbMode(true); }
+  else if (ds.act === 'undo') undo();
   else if (ds.act === 'redo') redo();
   else if (ds.act === 'clear') formatSelection((d, x, y) => restyle(d, x, y, st => Object.assign(st, BASE_STYLE)));
   else if (ds.toggle) toggleProp(ds.toggle);
@@ -1438,7 +1531,8 @@ btnSetup.addEventListener('click', () => {
   stopListening();
   inSermon = false;
   sermonScreen.style.display = 'none';
-  setupScreen.style.display = 'block';
+  setupScreen.style.display = '';
+  fitVisibleArea();
   document.body.classList.add('mode-setup');
   layout();
   window.scrollTo(0, 0);
